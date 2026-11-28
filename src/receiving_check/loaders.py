@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 MAX_ERRORS_SHOWN = 10
@@ -39,6 +40,8 @@ class CartonLine:
     qty: int
     condition: str = "ok"
     line: int = 0
+    scan_id: str = ""  # receipt scans only: the scanner's own id for this scan
+    scanned_at: datetime | None = None  # receipt scans only; UTC if the file gave an offset
 
 
 def _rows(path: str | Path, required: list[str]):
@@ -96,10 +99,23 @@ def load_po(path: str | Path, po_number: str | None = None) -> list[OrderLine]:
     return lines
 
 
+def _time(text: str) -> datetime | None:
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"scanned_at {text!r} is not an ISO 8601 date and time") from None
+
+
 def load_cartons(path: str | Path, allow_zero: bool = False) -> list[CartonLine]:
-    """Read an ASN or receipt CSV with columns ``carton``, ``sku``, ``qty`` (``condition`` optional)."""
+    """Read an ASN or receipt CSV with columns ``carton``, ``sku``, ``qty``.
+
+    Optional: ``condition``, and for receipt scans ``scan_id`` and ``scanned_at`` (ISO 8601).
+    """
     lines: list[CartonLine] = []
     errors: list[str] = []
+    with_offset: set[bool] = set()
     for num, row in _rows(path, ["carton", "sku", "qty"]):
         condition = (row.get("condition") or "ok").lower()
         problems = []
@@ -113,10 +129,21 @@ def load_cartons(path: str | Path, allow_zero: bool = False) -> list[CartonLine]
             qty = _qty(row["qty"], allow_zero)
         except ValueError as exc:
             problems.append(str(exc))
+        scanned_at = None
+        try:
+            scanned_at = _time(row.get("scanned_at", ""))
+            if scanned_at is not None:
+                with_offset.add(scanned_at.tzinfo is not None)
+                if scanned_at.tzinfo is not None:
+                    scanned_at = scanned_at.astimezone(UTC).replace(tzinfo=None)
+        except ValueError as exc:
+            problems.append(str(exc))
         if problems:
             errors.extend(f"{path} line {num}: {p}" for p in problems)
             continue
-        lines.append(CartonLine(row["carton"], row["sku"], qty, condition, num))
+        lines.append(CartonLine(row["carton"], row["sku"], qty, condition, num, row.get("scan_id", ""), scanned_at))
+    if len(with_offset) > 1:
+        errors.append(f"{path}: scanned_at mixes times with and without a UTC offset; use one form for the whole file")
     if errors:
         raise InputError(errors)
     return lines

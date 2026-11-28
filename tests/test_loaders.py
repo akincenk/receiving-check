@@ -62,3 +62,27 @@ def test_blank_rows_are_skipped(write):
 def test_row_with_only_extra_cells_is_not_blank(write):
     with pytest.raises(InputError, match="line 3: empty sku"):
         load_po(write("po.csv", "sku,qty\nA,1\n,,note\n"))
+
+
+def test_scan_id_and_scanned_at(write):
+    path = write(
+        "r.csv",
+        "carton,sku,qty,scan_id,scanned_at\nC1,A,1,7,2026-11-24T07:02:11\nC1,A,1,8,\n",
+    )
+    first, second = load_cartons(path)
+    assert (first.scan_id, first.scanned_at.second) == ("7", 11)
+    assert (second.scan_id, second.scanned_at) == ("8", None)
+
+
+def test_scanned_at_with_offset_is_utc(write):
+    path = write("r.csv", "carton,sku,qty,scanned_at\nC1,A,1,2026-11-24T07:00:00-08:00\nC1,A,1,2026-11-24T15:00:05Z\n")
+    first, second = load_cartons(path)
+    assert first.scanned_at.tzinfo is None and (second.scanned_at - first.scanned_at).total_seconds() == 5
+
+
+def test_scanned_at_errors(write):
+    with pytest.raises(InputError, match="line 2: scanned_at 'yesterday'"):
+        load_cartons(write("r.csv", "carton,sku,qty,scanned_at\nC1,A,1,yesterday\n"))
+    mixed = "carton,sku,qty,scanned_at\nC1,A,1,2026-11-24T07:00:00\nC1,A,1,2026-11-24T07:00:00+00:00\n"
+    with pytest.raises(InputError, match="mixes times with and without a UTC offset"):
+        load_cartons(write("r.csv", mixed))
