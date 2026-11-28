@@ -49,3 +49,16 @@ def test_carton_errors(write):
 def test_empty_file(write):
     with pytest.raises(InputError, match="empty"):
         load_po(write("po.csv", ""))
+
+
+def test_blank_rows_are_skipped(write):
+    # Spreadsheet exports often end with rows of empty cells.
+    po = load_po(write("po.csv", "po_number,sku,qty\nPO-1,A,2\n,,\n  , ,\n"))
+    assert [(line.sku, line.qty) for line in po] == [("A", 2)]
+    scans = load_cartons(write("r.csv", "carton,sku,qty,condition\nC1,A,2,ok\n,,,\n"))
+    assert [line.line for line in scans] == [2]
+
+
+def test_row_with_only_extra_cells_is_not_blank(write):
+    with pytest.raises(InputError, match="line 3: empty sku"):
+        load_po(write("po.csv", "sku,qty\nA,1\n,,note\n"))

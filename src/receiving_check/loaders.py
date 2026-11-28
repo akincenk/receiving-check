@@ -52,7 +52,10 @@ def _rows(path: str | Path, required: list[str]):
             raise InputError([f"{path}: missing column(s) {', '.join(missing)} (found: {', '.join(names)})"])
         reader.fieldnames = names
         for row in reader:
-            yield reader.line_num, {k: (v or "").strip() for k, v in row.items() if k}
+            cells = {k: (v or "").strip() for k, v in row.items() if k}
+            if not any(cells.values()) and not row.get(None):
+                continue  # a row of empty cells, as spreadsheet exports often add at the end
+            yield reader.line_num, cells
 
 
 def _qty(text: str, allow_zero: bool) -> int:
