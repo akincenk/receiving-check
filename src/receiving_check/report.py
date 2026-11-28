@@ -10,6 +10,7 @@ from dataclasses import asdict
 from .reconcile import Result
 
 COLUMNS = ["sku", "ordered", "shipped", "received", "damaged", "variance", "status", "flags"]
+CSV_COLUMNS = [*COLUMNS, "repeated"]
 
 
 def _cells(result: Result) -> list[list[str]]:
@@ -42,6 +43,18 @@ def to_text(result: Result) -> str:
         code_w = max(len(i.code) for i in result.cartons)
         carton_w = max(len(i.carton) for i in result.cartons)
         out += [f"  {i.code:<{code_w}}  {i.carton:<{carton_w}}  {i.detail}" for i in result.cartons]
+    repeated = [line for line in result.lines if line.repeated]
+    if repeated:
+        out += ["", "Without the repeated scans:"]
+        sku_w = max(len(line.sku) for line in repeated)
+        for line in repeated:
+            received = line.received - line.repeated
+            variance = received - line.ordered
+            shown = f"{variance:+d}" if variance else "0"
+            out.append(
+                f"  {line.sku:<{sku_w}}  received {received} (-{line.repeated}), "
+                f"variance {shown}, {line.status_without_repeats}"
+            )
     matched = sum(1 for line in result.lines if line.status == "match" and not line.flags)
     out += ["", f"{len(result.lines)} SKUs, {matched} clean, {len(result.cartons)} carton issues"]
     return "\n".join(out) + "\n"
@@ -50,8 +63,8 @@ def to_text(result: Result) -> str:
 def to_csv(result: Result) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
-    writer.writerow(COLUMNS)
-    writer.writerows(_cells(result))
+    writer.writerow(CSV_COLUMNS)
+    writer.writerows(cells + [str(line.repeated)] for cells, line in zip(_cells(result), result.lines, strict=True))
     return buf.getvalue()
 
 

@@ -2,6 +2,8 @@
 
 Planned work after the first version, roughly in order. Estimates are for one person and include tests and docs. Each item has a GitHub issue. Total: about 30 hours.
 
+Done: #6 duplicate scan detection.
+
 ## 1. Read X12 856 ship notices (6 h)
 
 Many suppliers send the ASN as an EDI X12 856 file, not CSV. Parse the hierarchical levels (shipment, order, pack, item: `HL`, `PRF`, `MAN`, `LIN`, `SN1`) into `CartonLine`s, with the element and segment separators read from the `ISA` header. Ship with made-up sample files, test malformed envelopes, and keep the parser free of dependencies.
@@ -22,7 +24,7 @@ Read `po_number` on ASN and receipt lines, reconcile each PO separately in one r
 
 Optional `lot` and `expiry` columns. Report lots received but not on the ASN, and hold on expiry dates closer than a minimum shelf life from the rules file (`min_shelf_life_days`).
 
-## 6. Duplicate scan detection (2 h)
+## 6. Duplicate scan detection (2 h), done
 
 A carton scanned twice doubles its count. With a `scan_id` or `scanned_at` column, flag the same carton and SKU scanned more than once within a short time, and show what the totals would be without the repeats.
 

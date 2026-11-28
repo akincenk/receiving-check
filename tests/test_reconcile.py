@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 import pytest
 
 from receiving_check import CartonLine, OrderLine, Rules, RulesError, load_rules, reconcile, sscc
@@ -104,7 +106,14 @@ def test_duplicate_po_lines_add_up():
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"over_tolerance_pct": -1}, {"short_tolerance_pct": 101}, {"require_sscc": "yes"}, {"hold_on": ("late",)}],
+    [
+        {"over_tolerance_pct": -1},
+        {"short_tolerance_pct": 101},
+        {"require_sscc": "yes"},
+        {"hold_on": ("late",)},
+        {"duplicate_scan_seconds": -1},
+        {"duplicate_scan_seconds": True},
+    ],
 )
 def test_invalid_rules(kwargs):
     with pytest.raises(RulesError):
@@ -142,3 +151,53 @@ def test_example_delivery(examples):
         "GLOVE-L": "short",
         "MARKER-BLK": "not-on-po",
     }
+
+
+def scan(name, sku, qty, line, scan_id="", at=None, condition="ok"):
+    when = datetime(2026, 11, 24, 7, 0, 0) + timedelta(seconds=at) if at is not None else None
+    return CartonLine(name, sku, qty, condition, line, scan_id, when)
+
+
+def test_same_scan_id_twice_is_a_repeat():
+    # The same scan log exported twice and appended.
+    receipts = [scan("C1", "A", 6, 2, "s1"), scan("C2", "A", 4, 3, "s2"), scan("C1", "A", 6, 4, "s1")]
+    result = reconcile(po(A=10), receipts)
+    line = by_sku(result)["A"]
+    assert (line.received, line.status, line.repeated, line.status_without_repeats) == (16, "over", 6, "match")
+    assert "duplicate-scan" in line.flags
+    issue = [i for i in result.cartons if i.code == "duplicate-scan"]
+    assert [(i.carton, i.detail) for i in issue] == [("C1", "A 6 on line 4, scan_id s1 already on line 2")]
+
+
+def test_time_window_needs_the_rule():
+    receipts = [scan("C1", "A", 5, 2, at=0), scan("C1", "A", 5, 3, at=3), scan("C1", "A", 5, 4, at=60)]
+    assert by_sku(reconcile(po(A=10), receipts))["A"].repeated == 0
+    result = reconcile(po(A=10), receipts, rules=Rules(duplicate_scan_seconds=10))
+    line = by_sku(result)["A"]
+    assert (line.repeated, line.status_without_repeats) == (5, "match")
+    assert [i.detail for i in result.cartons if i.code == "duplicate-scan"] == ["A 5 on line 3, 3 s after line 2"]
+
+
+def test_different_content_or_condition_is_not_a_repeat():
+    receipts = [
+        scan("C1", "A", 46, 2, at=0),
+        scan("C1", "A", 2, 3, at=1, condition="damaged"),
+        scan("C1", "A", 3, 4, at=2),
+        scan("C2", "A", 46, 5, at=3),
+    ]
+    result = reconcile(po(A=95), receipts, rules=Rules(duplicate_scan_seconds=10))
+    assert by_sku(result)["A"].repeated == 0 and "duplicate-scan" not in result.issues
+
+
+def test_repeated_damaged_units_do_not_change_received():
+    receipts = [scan("C1", "A", 2, 2, "d1", condition="damaged"), scan("C1", "A", 2, 3, "d1", condition="damaged")]
+    line = by_sku(reconcile(po(A=2), [carton("C1", "A", 2), *receipts]))["A"]
+    assert (line.received, line.repeated, line.damaged) == (2, 0, 4)
+    assert "duplicate-scan" in line.flags
+
+
+def test_duplicate_scan_does_not_hold_by_default():
+    result = reconcile(
+        po(A=10), [scan("C1", "A", 5, 2, "x"), scan("C1", "A", 5, 3, "x")], rules=Rules(over_tolerance_pct=50)
+    )
+    assert result.decision == "variance" and result.hold_reasons == []

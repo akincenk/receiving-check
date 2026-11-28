@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 # Every problem code the reconciler can raise. Line statuses first, then line flags, then carton issues.
+# duplicate-scan is both a line flag and a carton issue.
 ISSUES = (
     "short",
     "short-ok",
@@ -17,6 +18,7 @@ ISSUES = (
     "asn-short",
     "asn-over",
     "not-shipped",
+    "duplicate-scan",
     "missing-carton",
     "unexpected-carton",
     "carton-mismatch",
@@ -36,6 +38,7 @@ class Rules:
     short_tolerance_pct: float = 0.0
     damaged_counts_as_received: bool = False
     require_sscc: bool = False
+    duplicate_scan_seconds: float = 0.0  # 0: only repeated scan_ids count as duplicates
     hold_on: tuple[str, ...] = field(default=DEFAULT_HOLD_ON)
 
     def __post_init__(self) -> None:
@@ -43,6 +46,9 @@ class Rules:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 100:
                 raise RulesError(f"{name} must be a number from 0 to 100")
+        value = self.duplicate_scan_seconds
+        if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 3600:
+            raise RulesError("duplicate_scan_seconds must be a number from 0 to 3600")
         for name in ("damaged_counts_as_received", "require_sscc"):
             if not isinstance(getattr(self, name), bool):
                 raise RulesError(f"{name} must be true or false")

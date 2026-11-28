@@ -22,6 +22,7 @@ Per SKU:
 | `damaged` | some units were scanned as damaged |
 | `asn-short`, `asn-over` | scanned less or more than the ASN says was shipped |
 | `not-shipped` | on the PO but not on the ASN (likely a backorder) |
+| `duplicate-scan` | some scans look like an earlier scan recorded again (see below) |
 
 Per carton (when there is an ASN):
 
@@ -31,6 +32,7 @@ Per carton (when there is an ASN):
 | `unexpected-carton` | scanned, not on the ASN |
 | `carton-mismatch` | scanned, but the content differs from the ASN |
 | `invalid-sscc` | the carton's SSCC has a wrong GS1 check digit (or is not an SSCC when `require_sscc` is on) |
+| `duplicate-scan` | one line per scan that looks repeated, with the line it repeats |
 
 A rules file decides the tolerances and which problems put the receipt on hold. Everything else that is not clean is a variance.
 
@@ -85,9 +87,11 @@ All CSV with a header row. Column names are not case sensitive; extra columns ar
 | --- | --- |
 | purchase order | `sku`, `qty`, optional `po_number` (use `--po-number` if the file holds several POs) |
 | ASN | `carton`, `sku`, `qty` |
-| receipt scans | `carton`, `sku`, `qty`, optional `condition` (`ok` or `damaged`) |
+| receipt scans | `carton`, `sku`, `qty`, optional `condition` (`ok` or `damaged`), `scan_id`, `scanned_at` |
 
-Quantities are whole units. Several rows for the same SKU or carton are added up, so a scan log with one row per scan works as well as a summary. Rows where every cell is empty (as spreadsheet exports often add at the end) are skipped. A carton can be an SSCC (with or without `(00)` in front) or any internal licence plate number. Every bad line is reported with its file and line number before anything is compared.
+Quantities are whole units. Several rows for the same SKU or carton are added up, so a scan log with one row per scan works as well as a summary. Rows where every cell is empty (as spreadsheet exports often add at the end) are skipped. `scanned_at` is an ISO 8601 date and time such as `2026-11-24T07:02:11` or `2026-11-24T15:02:11Z`; a file must use times with an offset or without one, not both.
+
+A carton can be an SSCC (with or without `(00)` in front) or any internal licence plate number. Every bad line is reported with its file and line number before anything is compared.
 
 ### Rules file
 
@@ -96,10 +100,30 @@ over_tolerance_pct = 5             # accept up to 5% over on a line
 short_tolerance_pct = 0
 damaged_counts_as_received = false # damaged units go to a claim, not to stock
 require_sscc = true                # every carton must carry a valid SSCC
+duplicate_scan_seconds = 10        # same scan again within 10 s counts as a repeat (default 0: off)
 hold_on = ["over", "not-on-po", "damaged", "missing-carton", "invalid-sscc"]
 ```
 
-Without a rules file there is no tolerance, SSCCs are optional, and the `hold_on` list above is used.
+Without a rules file there is no tolerance, SSCCs are optional, only repeated `scan_id`s are checked, and the `hold_on` list above is used.
+
+### Repeated scans
+
+A carton scanned twice doubles its count. A receipt line is treated as a repeat when it has the same carton, SKU, quantity and condition as an earlier line and
+
+- the same `scan_id` (for example a scan log exported twice and pasted together), or
+- a `scanned_at` no more than `duplicate_scan_seconds` after it.
+
+The time check is off by default because a log with one row per unit scanned has many identical rows a second apart. Repeats are still counted as received; the report flags them and shows what each line would be without them:
+
+```text
+Cartons:
+  duplicate-scan     006141410000001040  TAPE-48MM 72 on line 7, 2 s after line 6
+
+Without the repeated scans:
+  TAPE-48MM  received 144 (-72), variance 0, match
+```
+
+The CSV report has a `repeated` column. `duplicate-scan` is a variance; add it to `hold_on` to hold instead. [examples/busy-dock](examples/busy-dock) is a made-up delivery of 13 ASN lines with a repeated scan, a mistyped SSCC, shorts and overs.
 
 ### SSCC helper
 

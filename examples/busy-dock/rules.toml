@@ -1,0 +1,7 @@
+# Made-up rules for the busy-dock example.
+over_tolerance_pct = 5
+short_tolerance_pct = 2
+require_sscc = false
+# The same carton, SKU, quantity and condition scanned again within 10 seconds is flagged as a repeat.
+duplicate_scan_seconds = 10
+hold_on = ["over", "not-on-po", "damaged", "missing-carton", "invalid-sscc"]

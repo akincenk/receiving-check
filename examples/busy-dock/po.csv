@@ -1,0 +1,14 @@
+po_number,sku,qty,description,unit_cost
+PO-5120,WIDGET-0042,96,Blue widget 40 mm,1.20
+PO-5120,BOLT-M6-30,1000,Hex bolt M6 x 30,0.08
+PO-5120,TAPE-48MM,144,Packing tape 48 mm,2.10
+PO-5120,BOX-SMALL,400,Shipping box small,0.45
+PO-5120,BOX-LARGE,150,Shipping box large,0.90
+PO-5120,GLOVE-L,48,Work gloves large,3.50
+PO-5120,GLOVE-M,48,Work gloves medium,3.50
+PO-5120,LABEL-4X6,20,Thermal label roll 4x6,12.00
+PO-5120,STRAP-12,30,Pallet strap 12 mm,6.75
+PO-5120,KNIFE-SAFE,24,Safety box cutter,4.20
+PO-5120,MARKER-BLK,36,Black marker,0.95
+PO-5120,WRAP-18,12,Stretch wrap 18 in,22.00
+,,,,
