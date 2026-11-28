@@ -41,6 +41,7 @@ def test_csv_report(examples, capsys):
         "variance": "-2",
         "status": "short",
         "flags": "damaged",
+        "repeated": "0",
     }
 
 
@@ -79,3 +80,16 @@ def test_sscc_make_output_is_valid(capsys):
     code = capsys.readouterr().out.strip()
     assert code.startswith("3") and sscc.is_valid(code)
     assert main(["sscc"]) == 2
+
+
+def test_busy_dock_example(examples, capsys):
+    # Made-up delivery: 13 ASN lines, a carton scanned twice 2 s apart, a mistyped SSCC, a trailing blank row.
+    dock = examples / "busy-dock"
+    code = main(
+        ["reconcile", "--po", str(dock / "po.csv"), "--asn", str(dock / "asn.csv")]
+        + ["--receipts", str(dock / "scans.csv"), "--rules", str(dock / "rules.toml")]
+    )
+    out = capsys.readouterr().out
+    assert code == 3
+    assert "duplicate-scan     006141410000001040  TAPE-48MM 72 on line 7, 2 s after line 6" in out
+    assert "Without the repeated scans:\n  TAPE-48MM  received 144 (-72), variance 0, match\n" in out

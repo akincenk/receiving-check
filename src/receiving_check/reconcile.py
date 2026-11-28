@@ -19,6 +19,8 @@ class LineResult:
     damaged: int
     status: str  # match, short, short-ok, over, over-ok or not-on-po
     flags: list[str] = field(default_factory=list)
+    repeated: int = 0  # units in ``received`` that come from scans that look repeated
+    status_without_repeats: str = ""  # set only when ``repeated`` is not 0
 
     @property
     def variance(self) -> int:
@@ -27,7 +29,7 @@ class LineResult:
 
 @dataclass
 class CartonIssue:
-    code: str  # missing-carton, unexpected-carton, carton-mismatch or invalid-sscc
+    code: str  # missing-carton, unexpected-carton, carton-mismatch, invalid-sscc or duplicate-scan
     carton: str
     detail: str
 
@@ -103,6 +105,33 @@ def _carton_issues(asn: list[CartonLine] | None, receipts: list[CartonLine], rul
     return issues
 
 
+def _repeats(receipts: list[CartonLine], rules: Rules) -> list[tuple[CartonLine, str]]:
+    """Receipt lines that look like an earlier scan recorded again, with the reason, in file order.
+
+    Same scan_id with the same carton, SKU, condition and quantity is always a repeat. With
+    ``duplicate_scan_seconds`` set, so is the same content scanned again within that many seconds.
+    """
+    found: list[tuple[CartonLine, str]] = []
+    first_by_id: dict[tuple, CartonLine] = {}
+    timed: dict[tuple, list[CartonLine]] = defaultdict(list)
+    for line in receipts:
+        content = (_carton_key(line.carton), line.sku, line.condition, line.qty)
+        if line.scan_id:
+            first = first_by_id.setdefault((line.scan_id, *content), line)
+            if first is not line:
+                found.append((line, f"scan_id {line.scan_id} already on line {first.line}"))
+                continue
+        if rules.duplicate_scan_seconds and line.scanned_at is not None:
+            timed[content].append(line)
+    for lines in timed.values():
+        lines.sort(key=lambda x: x.scanned_at)
+        for prev, line in zip(lines, lines[1:], strict=False):
+            gap = (line.scanned_at - prev.scanned_at).total_seconds()
+            if gap <= rules.duplicate_scan_seconds:
+                found.append((line, f"{gap:g} s after line {prev.line}"))
+    return sorted(found, key=lambda item: item[0].line)
+
+
 def reconcile(
     po: list[OrderLine],
     receipts: list[CartonLine],
@@ -122,6 +151,13 @@ def reconcile(
     for line in receipts:
         (damaged if line.condition == "damaged" else good)[line.sku] += line.qty
 
+    repeats = _repeats(receipts, rules)
+    repeated: Counter[str] = Counter()
+    for line, _ in repeats:
+        if line.condition != "damaged" or rules.damaged_counts_as_received:
+            repeated[line.sku] += line.qty
+    repeat_skus = {line.sku for line, _ in repeats}
+
     extra = sorted((set(shipped) | set(good) | set(damaged)) - set(ordered))
     lines: list[LineResult] = []
     for sku in [*ordered, *extra]:
@@ -136,13 +172,23 @@ def reconcile(
                 flags.append("asn-over")
             if sku in ordered and shipped[sku] == 0:
                 flags.append("not-shipped")
-        lines.append(
-            LineResult(
-                sku, ordered[sku], shipped[sku] if asn is not None else None, received, damaged[sku], status, flags
-            )
+        if sku in repeat_skus:
+            flags.append("duplicate-scan")
+        line = LineResult(
+            sku, ordered[sku], shipped[sku] if asn is not None else None, received, damaged[sku], status, flags
         )
+        if repeated[sku]:
+            line.repeated = repeated[sku]
+            without = received - repeated[sku]
+            line.status_without_repeats = _status(ordered[sku], without, rules) if sku in ordered else "not-on-po"
+        lines.append(line)
 
-    result = Result(po[0].po_number if po else "", lines, _carton_issues(asn, receipts, rules), "accept", [])
+    cartons = _carton_issues(asn, receipts, rules)
+    cartons += [
+        CartonIssue("duplicate-scan", _carton_key(line.carton), f"{line.sku} {line.qty} on line {line.line}, {why}")
+        for line, why in repeats
+    ]
+    result = Result(po[0].po_number if po else "", lines, cartons, "accept", [])
     issues = result.issues
     result.hold_reasons = [code for code in issues if code in rules.hold_on]
     result.decision = "hold" if result.hold_reasons else "variance" if issues else "accept"
