@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "receiving-check"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Reconcile deliveries: purchase order vs advance ship notice (ASN) vs receipt scans, with SSCC checks and hold rules."
 readme = "README.md"
 license = "MIT"
