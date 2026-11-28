@@ -87,7 +87,7 @@ All CSV with a header row. Column names are not case sensitive; extra columns ar
 | ASN | `carton`, `sku`, `qty` |
 | receipt scans | `carton`, `sku`, `qty`, optional `condition` (`ok` or `damaged`) |
 
-Quantities are whole units. Several rows for the same SKU or carton are added up, so a scan log with one row per scan works as well as a summary. A carton can be an SSCC (with or without `(00)` in front) or any internal licence plate number. Every bad line is reported with its file and line number before anything is compared.
+Quantities are whole units. Several rows for the same SKU or carton are added up, so a scan log with one row per scan works as well as a summary. Rows where every cell is empty (as spreadsheet exports often add at the end) are skipped. A carton can be an SSCC (with or without `(00)` in front) or any internal licence plate number. Every bad line is reported with its file and line number before anything is compared.
 
 ### Rules file
 
