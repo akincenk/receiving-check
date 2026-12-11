@@ -101,10 +101,13 @@ short_tolerance_pct = 0
 damaged_counts_as_received = false # damaged units go to a claim, not to stock
 require_sscc = true                # every carton must carry a valid SSCC
 duplicate_scan_seconds = 10        # same scan again within 10 s counts as a repeat (default 0: off)
+ignore_sku_case = true             # KNIFE-SAFE and knife-safe are the same SKU (default false)
 hold_on = ["over", "not-on-po", "damaged", "missing-carton", "invalid-sscc"]
 ```
 
-Without a rules file there is no tolerance, SSCCs are optional, only repeated `scan_id`s are checked, and the `hold_on` list above is used.
+Without a rules file there is no tolerance, SSCCs are optional, only repeated `scan_id`s are checked, SKUs are compared exactly as written, and the `hold_on` list above is used.
+
+SKUs are case sensitive by default, because some systems use `ab-1` and `AB-1` for different items. When two SKUs in the files differ only by upper and lower case, the text report adds a note under `Notes:` (and `notes` in JSON) so a hand-typed `knife-safe` is easy to spot. With `ignore_sku_case = true` they are counted as one SKU, shown with the purchase order's spelling (or the ASN's, then the first scan's, for SKUs not on the PO).
 
 ### Repeated scans
 
