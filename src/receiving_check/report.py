@@ -55,6 +55,8 @@ def to_text(result: Result) -> str:
                 f"  {line.sku:<{sku_w}}  received {received} (-{line.repeated}), "
                 f"variance {shown}, {line.status_without_repeats}"
             )
+    if result.notes:
+        out += ["", "Notes:"] + [f"  {note}" for note in result.notes]
     matched = sum(1 for line in result.lines if line.status == "match" and not line.flags)
     out += ["", f"{len(result.lines)} SKUs, {matched} clean, {len(result.cartons)} carton issues"]
     return "\n".join(out) + "\n"

@@ -113,6 +113,7 @@ def test_duplicate_po_lines_add_up():
         {"hold_on": ("late",)},
         {"duplicate_scan_seconds": -1},
         {"duplicate_scan_seconds": True},
+        {"ignore_sku_case": "yes"},
     ],
 )
 def test_invalid_rules(kwargs):
@@ -201,3 +202,40 @@ def test_duplicate_scan_does_not_hold_by_default():
         po(A=10), [scan("C1", "A", 5, 2, "x"), scan("C1", "A", 5, 3, "x")], rules=Rules(over_tolerance_pct=50)
     )
     assert result.decision == "variance" and result.hold_reasons == []
+
+
+def test_sku_case_differs_only_gives_a_note_by_default():
+    asn = [carton("C1", "KNIFE-SAFE", 24)]
+    result = reconcile(po(**{"KNIFE-SAFE": 24}), [carton("C1", "knife-safe", 24)], asn)
+    assert by_sku(result)["knife-safe"].status == "not-on-po" and result.decision == "hold"
+    assert result.notes == [
+        "SKUs KNIFE-SAFE and knife-safe differ only by upper and lower case; "
+        "set ignore_sku_case = true in the rules file to treat them as one"
+    ]
+
+
+def test_ignore_sku_case_matches_and_keeps_the_po_spelling():
+    rules = Rules(ignore_sku_case=True, duplicate_scan_seconds=5)
+    t = datetime(2026, 12, 3, 6, 30)
+    asn = [carton("C1", "Knife-Safe", 24), carton("C2", "tape", 6)]
+    receipts = [
+        CartonLine("C1", "knife-safe", 20, "ok", 2, "", t),
+        CartonLine("C1", "KNIFE-SAFE", 4, "ok", 3, "", t),
+        CartonLine("C1", "knife-SAFE", 4, "ok", 4, "", t + timedelta(seconds=2)),
+        carton("C2", "TAPE", 6),
+    ]
+    result = reconcile(po(**{"KNIFE-SAFE": 24}), receipts, asn, rules)
+    assert [line.sku for line in result.lines] == ["KNIFE-SAFE", "tape"]
+    knife = by_sku(result)["KNIFE-SAFE"]
+    assert (knife.shipped, knife.received, knife.repeated, knife.status_without_repeats) == (24, 28, 4, "match")
+    assert by_sku(result)["tape"].status == "not-on-po"
+    assert [i.code for i in result.cartons] == ["carton-mismatch", "duplicate-scan"]
+    assert result.notes == []
+
+
+def test_ignore_sku_case_spelling_from_the_asn_before_the_scans():
+    result = reconcile(
+        po(A=1), [carton("C1", "A", 1), carton("C1", "zz-9", 2)], [carton("C1", "ZZ-9", 2)], Rules(ignore_sku_case=True)
+    )
+    assert [line.sku for line in result.lines] == ["A", "ZZ-9"]
+    assert not by_sku(result)["ZZ-9"].flags

@@ -39,6 +39,7 @@ class Rules:
     damaged_counts_as_received: bool = False
     require_sscc: bool = False
     duplicate_scan_seconds: float = 0.0  # 0: only repeated scan_ids count as duplicates
+    ignore_sku_case: bool = False
     hold_on: tuple[str, ...] = field(default=DEFAULT_HOLD_ON)
 
     def __post_init__(self) -> None:
@@ -49,7 +50,7 @@ class Rules:
         value = self.duplicate_scan_seconds
         if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 3600:
             raise RulesError("duplicate_scan_seconds must be a number from 0 to 3600")
-        for name in ("damaged_counts_as_received", "require_sscc"):
+        for name in ("damaged_counts_as_received", "require_sscc", "ignore_sku_case"):
             if not isinstance(getattr(self, name), bool):
                 raise RulesError(f"{name} must be true or false")
         unknown = [code for code in self.hold_on if code not in ISSUES]
