@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import sscc
 from .loaders import CartonLine, OrderLine
@@ -41,6 +41,7 @@ class Result:
     cartons: list[CartonIssue]
     decision: str  # accept, variance or hold
     hold_reasons: list[str]
+    notes: list[str] = field(default_factory=list)
 
     @property
     def issues(self) -> list[str]:
@@ -132,6 +133,17 @@ def _repeats(receipts: list[CartonLine], rules: Rules) -> list[tuple[CartonLine,
     return sorted(found, key=lambda item: item[0].line)
 
 
+def _spellings(*files: list) -> dict[str, list[str]]:
+    """Every way each SKU is written, keyed by its case-folded form, in the order first seen."""
+    out: dict[str, list[str]] = defaultdict(list)
+    for lines in files:
+        for line in lines:
+            names = out[line.sku.casefold()]
+            if line.sku not in names:
+                names.append(line.sku)
+    return out
+
+
 def reconcile(
     po: list[OrderLine],
     receipts: list[CartonLine],
@@ -140,6 +152,21 @@ def reconcile(
 ) -> Result:
     """Reconcile one delivery against its purchase order and, if there is one, its ship notice."""
     rules = rules or Rules()
+    notes: list[str] = []
+    spellings = _spellings(po, asn or [], receipts)
+    if rules.ignore_sku_case:
+        # One name per SKU: the PO's spelling, else the ASN's, else the first scan's.
+        name = {key: names[0] for key, names in spellings.items()}
+        po = [replace(line, sku=name[line.sku.casefold()]) for line in po]
+        asn = None if asn is None else [replace(line, sku=name[line.sku.casefold()]) for line in asn]
+        receipts = [replace(line, sku=name[line.sku.casefold()]) for line in receipts]
+    else:
+        notes = [
+            f"SKUs {', '.join(names[:-1])} and {names[-1]} differ only by upper and lower case; "
+            "set ignore_sku_case = true in the rules file to treat them as one"
+            for names in spellings.values()
+            if len(names) > 1
+        ]
     ordered: Counter[str] = Counter()
     for line in po:
         ordered[line.sku] += line.qty
@@ -188,7 +215,7 @@ def reconcile(
         CartonIssue("duplicate-scan", _carton_key(line.carton), f"{line.sku} {line.qty} on line {line.line}, {why}")
         for line, why in repeats
     ]
-    result = Result(po[0].po_number if po else "", lines, cartons, "accept", [])
+    result = Result(po[0].po_number if po else "", lines, cartons, "accept", [], notes)
     issues = result.issues
     result.hold_reasons = [code for code in issues if code in rules.hold_on]
     result.decision = "hold" if result.hold_reasons else "variance" if issues else "accept"

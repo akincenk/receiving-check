@@ -93,3 +93,14 @@ def test_busy_dock_example(examples, capsys):
     assert code == 3
     assert "duplicate-scan     006141410000001040  TAPE-48MM 72 on line 7, 2 s after line 6" in out
     assert "Without the repeated scans:\n  TAPE-48MM  received 144 (-72), variance 0, match\n" in out
+
+
+def test_sku_case_note_in_text_report(write, capsys):
+    po_file = write("po.csv", "sku,qty\nKNIFE-SAFE,24\n")
+    scans = write("scans.csv", "carton,sku,qty\nC1,knife-safe,24\n")
+    assert main(["reconcile", "--po", str(po_file), "--receipts", str(scans)]) == 3
+    out = capsys.readouterr().out
+    assert "Notes:\n  SKUs KNIFE-SAFE and knife-safe differ only by upper and lower case" in out
+    rules = write("rules.toml", "ignore_sku_case = true\n")
+    assert main(["reconcile", "--po", str(po_file), "--receipts", str(scans), "--rules", str(rules)]) == 0
+    assert "Notes:" not in capsys.readouterr().out
