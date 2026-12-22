@@ -1,6 +1,8 @@
+import io
+
 import pytest
 
-from receiving_check import InputError, load_cartons, load_po
+from receiving_check import InputError, load_cartons, load_po, loaders
 
 
 def test_load_examples(examples):
@@ -22,6 +24,26 @@ def test_header_separator_respects_case_bom_and_quoting(write, separator):
     data = separator.join(['"WIDGET;BLUE"', "2", '"PO,1"', "unused"])
     line = load_po(write("order.csv", "\ufeff" + header + "\n" + data + "\n"))[0]
     assert (line.sku, line.qty, line.po_number, line.line) == ("WIDGET;BLUE", 2, "PO,1", 2)
+
+
+@pytest.mark.parametrize("separator", [",", ";", "\t"])
+def test_detection_does_not_seek_on_input_streams(monkeypatch, separator):
+    class NonSeekable(io.StringIO):
+        def seek(self, offset, whence=io.SEEK_SET):
+            raise io.UnsupportedOperation("not seekable")
+
+    stream = NonSeekable(separator.join(["sku", "qty"]) + "\n" + separator.join(["A", "1"]) + "\n")
+    monkeypatch.setattr(loaders, "open", lambda *args, **kwargs: stream, raising=False)
+    line = load_po("stream.csv")[0]
+    assert (line.sku, line.qty, line.line) == ("A", 1, 2)
+
+
+@pytest.mark.parametrize("separator", [";", "\t"])
+def test_detection_uses_the_logical_header_record(write, separator):
+    header = separator.join(['"ignored\ncolumn"', "sku", "qty"])
+    data = separator.join(['"extra"', "A", "1"])
+    line = load_po(write("order.csv", header + "\n" + data + "\n"))[0]
+    assert (line.sku, line.qty, line.line) == ("A", 1, 3)
 
 
 def test_semicolon_separator_keeps_row_validation_and_line_numbers(write):
