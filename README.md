@@ -82,6 +82,9 @@ The ASN is optional. Without it, the tool compares the PO with the scans only an
 ### Input files
 
 All CSV with a header row. Column names are not case sensitive; extra columns are ignored.
+Input files can use commas, semicolons or tabs. The separator is detected from
+the required column names in each file's header. If there is no clear match,
+the reader uses commas as before. This does not change the CSV report format.
 
 | File | Columns |
 | --- | --- |
