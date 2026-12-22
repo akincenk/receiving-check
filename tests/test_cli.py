@@ -60,6 +60,14 @@ def test_accept_and_variance_exit_codes(write):
     assert main(["reconcile", "--po", str(po), "--receipts", str(write("r2.csv", "carton,sku,qty\nC,A,1\n"))]) == 1
 
 
+def test_reconcile_accepts_a_different_separator_for_each_file(write, capsys):
+    po = write("po.csv", "sku,qty\nPET-001,12\n")
+    asn = write("asn.csv", "carton;sku;qty\n006141410000090006;PET-001;12\n")
+    receipts = write("scans.csv", "carton\tsku\tqty\n006141410000090006\tPET-001\t12\n")
+    assert main(["reconcile", "--po", str(po), "--asn", str(asn), "--receipts", str(receipts)]) == 0
+    assert "ACCEPT" in capsys.readouterr().out
+
+
 def test_bad_input_exit_2(write, capsys):
     po = write("po.csv", "sku,qty\nA,x\n")
     assert main(["reconcile", "--po", str(po), "--receipts", str(po)]) == 2

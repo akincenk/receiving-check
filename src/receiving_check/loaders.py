@@ -44,9 +44,27 @@ class CartonLine:
     scanned_at: datetime | None = None  # receipt scans only; UTC if the file gave an offset
 
 
+def _delimiter(header: str, required: list[str]) -> str:
+    """Choose a separator by the column names, never by the data rows."""
+    candidates = []
+    for delimiter in (",", ";", "\t"):
+        try:
+            fields = next(csv.reader([header], delimiter=delimiter), [])
+        except csv.Error:
+            continue
+        names = {field.strip().lower() for field in fields}
+        if all(name in names for name in required):
+            if delimiter == ",":
+                return ","
+            candidates.append(delimiter)
+    return candidates[0] if len(candidates) == 1 else ","
+
+
 def _rows(path: str | Path, required: list[str]):
     with open(path, newline="", encoding="utf-8-sig") as fh:
-        reader = csv.DictReader(fh)
+        delimiter = _delimiter(fh.readline(), required)
+        fh.seek(0)
+        reader = csv.DictReader(fh, delimiter=delimiter)
         if reader.fieldnames is None:
             raise InputError([f"{path}: file is empty"])
         names = [n.strip().lower() for n in reader.fieldnames]

@@ -16,6 +16,20 @@ def test_headers_are_case_insensitive(write):
     assert load_po(path)[0].qty == 1
 
 
+@pytest.mark.parametrize("separator", [";", "\t"])
+def test_header_separator_respects_case_bom_and_quoting(write, separator):
+    header = separator.join(['"SKU"', " Qty ", "PO_NUMBER", '"ignored,;\tcolumn"'])
+    data = separator.join(['"WIDGET;BLUE"', "2", '"PO,1"', "unused"])
+    line = load_po(write("order.csv", "\ufeff" + header + "\n" + data + "\n"))[0]
+    assert (line.sku, line.qty, line.po_number, line.line) == ("WIDGET;BLUE", 2, "PO,1", 2)
+
+
+def test_semicolon_separator_keeps_row_validation_and_line_numbers(write):
+    path = write("receipts.csv", "carton;sku;qty\nC1;A;1\n;;\nC2;B;wrong\n")
+    with pytest.raises(InputError, match="line 4: quantity 'wrong' is not a whole number"):
+        load_cartons(path)
+
+
 def test_po_errors_list_every_line(write):
     path = write("po.csv", "sku,qty\nA,1\n,2\nB,zero\nC,0\nD,1.5\n")
     with pytest.raises(InputError) as info:
