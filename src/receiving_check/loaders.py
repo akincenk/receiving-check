@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import csv
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import tee
 from pathlib import Path
 
 MAX_ERRORS_SHOWN = 10
@@ -44,9 +46,30 @@ class CartonLine:
     scanned_at: datetime | None = None  # receipt scans only; UTC if the file gave an offset
 
 
+def _delimiter(source: Iterable[str], required: list[str]) -> tuple[str, Iterator[str]]:
+    """Choose a separator from the logical header and replay the input."""
+    delimiters = (",", ";", "\t")
+    # Each reader probes one complete record. The replay iterator starts at
+    # the first line even if the source cannot seek.
+    replay, *probes = tee(source, len(delimiters) + 1)
+    candidates = []
+    for delimiter, probe in zip(delimiters, probes, strict=True):
+        try:
+            fields = next(csv.reader(probe, delimiter=delimiter), [])
+        except csv.Error:
+            continue
+        names = {field.strip().lower() for field in fields}
+        if all(name in names for name in required):
+            if delimiter == ",":
+                return ",", replay
+            candidates.append(delimiter)
+    return (candidates[0] if len(candidates) == 1 else ","), replay
+
+
 def _rows(path: str | Path, required: list[str]):
     with open(path, newline="", encoding="utf-8-sig") as fh:
-        reader = csv.DictReader(fh)
+        delimiter, lines = _delimiter(fh, required)
+        reader = csv.DictReader(lines, delimiter=delimiter)
         if reader.fieldnames is None:
             raise InputError([f"{path}: file is empty"])
         names = [n.strip().lower() for n in reader.fieldnames]
