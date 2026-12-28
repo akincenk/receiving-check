@@ -64,8 +64,10 @@ def test_several_pos_need_a_choice(write):
     with pytest.raises(InputError, match="choose one with --po-number"):
         load_po(path)
     assert [line.sku for line in load_po(path, "PO-2")] == ["B"]
-    with pytest.raises(InputError, match="no purchase order 'PO-3'"):
+    with pytest.raises(InputError, match=r"no purchase order 'PO-3' found \(the file has PO-1, PO-2\)$"):
         load_po(path, "PO-3")
+    with pytest.raises(InputError, match="no purchase order 'PO-3' found$"):
+        load_po(write("po.csv", "sku,qty\nA,1\n"), "PO-3")
 
 
 def test_missing_columns(write):

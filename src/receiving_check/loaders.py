@@ -100,8 +100,10 @@ def load_po(path: str | Path, po_number: str | None = None) -> list[OrderLine]:
     """
     lines: list[OrderLine] = []
     errors: list[str] = []
+    in_file: set[str] = set()
     for num, row in _rows(path, ["sku", "qty"]):
         po = row.get("po_number", "")
+        in_file.add(po)
         if po_number is not None and po != po_number:
             continue
         if not row["sku"]:
@@ -115,7 +117,8 @@ def load_po(path: str | Path, po_number: str | None = None) -> list[OrderLine]:
         raise InputError(errors)
     if not lines:
         what = f"purchase order {po_number!r}" if po_number is not None else "order lines"
-        raise InputError([f"{path}: no {what} found"])
+        others = ", ".join(sorted(in_file - {""}))
+        raise InputError([f"{path}: no {what} found" + (f" (the file has {others})" if others else "")])
     numbers = sorted({line.po_number for line in lines})
     if len(numbers) > 1:
         raise InputError([f"{path}: several purchase orders ({', '.join(numbers)}); choose one with --po-number"])
