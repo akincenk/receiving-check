@@ -73,6 +73,15 @@ def _by_carton(lines: list[CartonLine]) -> dict[str, Counter[str]]:
     return out
 
 
+def _likely_cartons(code: str, asn: list[CartonLine] | None, receipts: list[CartonLine]) -> list[str]:
+    """ASN SSCCs that were not scanned and differ from a scanned ``code`` by one digit."""
+    shipped = dict.fromkeys(_carton_key(line.carton) for line in asn or [])
+    if code in shipped:
+        return []
+    missing = shipped.keys() - {_carton_key(line.carton) for line in receipts}
+    return [c for c in shipped if c in missing and len(c) == len(code) and sum(map(str.__ne__, c, code)) == 1]
+
+
 def _carton_issues(asn: list[CartonLine] | None, receipts: list[CartonLine], rules: Rules) -> list[CartonIssue]:
     issues: list[CartonIssue] = []
     seen: set[str] = set()
@@ -83,7 +92,10 @@ def _carton_issues(asn: list[CartonLine] | None, receipts: list[CartonLine], rul
         seen.add(key)
         normal = sscc.normalize(line.carton)
         if normal is not None and not sscc.is_valid(normal):
-            issues.append(CartonIssue("invalid-sscc", key, f"check digit should be {sscc.check_digit(normal[:17])}"))
+            detail = f"check digit should be {sscc.check_digit(normal[:17])}"
+            if likely := _likely_cartons(key, asn, receipts):
+                detail += f"; did you mean {' or '.join(likely)} (on the ASN, not scanned)?"
+            issues.append(CartonIssue("invalid-sscc", key, detail))
         elif normal is None and rules.require_sscc:
             issues.append(CartonIssue("invalid-sscc", key, "not an 18-digit SSCC"))
     if asn is None:
