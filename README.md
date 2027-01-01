@@ -22,6 +22,7 @@ Per SKU:
 | `damaged` | some units were scanned as damaged |
 | `asn-short`, `asn-over` | scanned less or more than the ASN says was shipped |
 | `not-shipped` | on the PO but not on the ASN (likely a backorder) |
+| `asn-short-of-po` | the ASN ships some of the line, but less than ordered: the supplier announced this part of the shortage |
 | `duplicate-scan` | some scans look like an earlier scan recorded again (see below) |
 
 Per carton (when there is an ASN):

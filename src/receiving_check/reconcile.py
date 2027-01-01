@@ -199,6 +199,8 @@ def reconcile(
                 flags.append("asn-over")
             if sku in ordered and shipped[sku] == 0:
                 flags.append("not-shipped")
+            elif shipped[sku] < ordered[sku]:
+                flags.append("asn-short-of-po")
         if sku in repeat_skus:
             flags.append("duplicate-scan")
         line = LineResult(

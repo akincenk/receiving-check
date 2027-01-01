@@ -18,6 +18,7 @@ ISSUES = (
     "asn-short",
     "asn-over",
     "not-shipped",
+    "asn-short-of-po",
     "duplicate-scan",
     "missing-carton",
     "unexpected-carton",
