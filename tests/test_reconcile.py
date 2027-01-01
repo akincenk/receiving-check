@@ -74,6 +74,30 @@ def test_asn_comparison_and_cartons():
     assert result.decision == "hold" and "missing-carton" in result.hold_reasons
 
 
+@pytest.mark.parametrize(
+    ("shipped", "scanned", "flags"),
+    [
+        (24, 24, ["asn-short-of-po"]),  # announced by the supplier
+        (24, 20, ["asn-short", "asn-short-of-po"]),  # announced, and 4 more lost on the way
+        (48, 24, ["asn-short"]),  # lost on the way
+        (60, 60, []),
+        (0, 0, ["not-shipped"]),
+    ],
+)
+def test_asn_short_of_po(shipped, scanned, flags):
+    asn = [carton("C1", "A", shipped)] if shipped else []
+    receipts = [carton("C1", "A", scanned)] if scanned else []
+    assert by_sku(reconcile(po(A=48), receipts, asn))["A"].flags == flags
+
+
+def test_asn_short_of_po_needs_an_asn_and_can_hold():
+    receipts = [carton("C1", "A", 24)]
+    assert by_sku(reconcile(po(A=48), receipts))["A"].flags == []
+    assert reconcile(po(A=48), receipts, receipts).decision == "variance"
+    held = reconcile(po(A=48), receipts, receipts, Rules(hold_on=("asn-short-of-po",)))
+    assert held.hold_reasons == ["asn-short-of-po"]
+
+
 def test_sscc_written_differently_is_the_same_carton():
     code = sscc.make(0, "0614141", 7)
     asn = [carton(code, "A", 5)]
