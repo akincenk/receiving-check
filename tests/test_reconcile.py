@@ -117,6 +117,43 @@ def test_invalid_sscc_and_require_sscc():
     assert strict.cartons[0].detail == "not an 18-digit SSCC"
 
 
+def details(result, code):
+    return [i.detail for i in result.cartons if i.code == code]
+
+
+def test_mistyped_sscc_points_to_the_carton_that_was_not_scanned():
+    asn = [carton("006141410000001095", "A", 5)]
+    result = reconcile(po(A=5), [carton("(00)006141410000001096", "A", 5)], asn)
+    assert details(result, "invalid-sscc") == [
+        "check digit should be 5; did you mean 006141410000001095 (on the ASN, not scanned)?"
+    ]
+    assert [i.code for i in result.cartons] == ["invalid-sscc", "missing-carton", "unexpected-carton"]
+    assert result.decision == "hold"
+
+
+def test_mistyped_sscc_lists_every_candidate():
+    asn = [carton("006141410000001095", "A", 5), carton("006141410000001040", "A", 5)]
+    result = reconcile(po(A=10), [carton("006141410000001045", "A", 5)], asn)
+    assert details(result, "invalid-sscc") == [
+        "check digit should be 0; did you mean 006141410000001095 or 006141410000001040 (on the ASN, not scanned)?"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("asn_cartons", "scans"),
+    [
+        (["006141410000001095"], ["006141410000001095", "006141410000001096"]),  # the candidate was scanned
+        (["006141410000001118"], ["006141410000001096"]),  # more than one digit away
+        (["LPN-1"], ["006141410000001096"]),  # not an SSCC
+        (["006141410000001095", "006141410000001096"], ["006141410000001096"]),  # printed wrong on the ASN too
+    ],
+)
+def test_no_hint_without_a_likely_carton(asn_cartons, scans):
+    asn = [carton(name, "A", 5) for name in asn_cartons]
+    result = reconcile(po(A=5), [carton(name, "A", 5) for name in scans], asn)
+    assert details(result, "invalid-sscc") == ["check digit should be 5"]
+
+
 def test_hold_on_can_be_changed():
     receipts = [carton("C1", "A", 10), carton("C1", "A", 1, "damaged")]
     assert reconcile(po(A=10), receipts, rules=Rules(hold_on=())).decision == "variance"

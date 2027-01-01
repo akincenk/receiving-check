@@ -32,7 +32,7 @@ Per carton (when there is an ASN):
 | `missing-carton` | on the ASN, never scanned |
 | `unexpected-carton` | scanned, not on the ASN |
 | `carton-mismatch` | scanned, but the content differs from the ASN |
-| `invalid-sscc` | the carton's SSCC has a wrong GS1 check digit (or is not an SSCC when `require_sscc` is on) |
+| `invalid-sscc` | the carton's SSCC has a wrong GS1 check digit (or is not an SSCC when `require_sscc` is on); names the unscanned ASN carton when only one digit differs |
 | `duplicate-scan` | one line per scan that looks repeated, with the line it repeats |
 
 A rules file decides the tolerances and which problems put the receipt on hold. Everything else that is not clean is a variance.
